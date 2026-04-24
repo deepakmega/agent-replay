@@ -1,166 +1,224 @@
 # agent-replay
 
-Record-and-replay testing framework for LLM agent workflows. Capture tool calls and LLM API responses during an agent run, then replay them to detect divergences and verify behavior.
+**Stop guessing if your LLM agent changed. Record it once, replay forever.**
 
-## Features
+![demo](./assets/demo.gif)
 
-- **Record Mode**: Intercepts and records all tool calls and LLM API calls during an agent run
-- **Replay Mode**: Re-executes recorded tool calls and detects divergences in arguments, outputs, or call sequence
-- **Assertion DSL**: Fluent API for writing behavior assertions (`expect(run).toCallTool('x').before('y')`)
-- **Mock Injector**: Replace expensive tools with recorded responses for faster CI/CD testing
+Agent behavior is fragile. A tiny prompt tweak, a dependency upgrade, or a new LLM model version can silently break your agent—causing different tool calls, argument mismatches, or wrong outputs. `agent-replay` is a record-and-replay testing framework that captures your agent's behavior once, then replays it forever to catch divergences before they hit production.
 
-## Quick Start
+## Why agent-replay?
 
-### Record a fixture
+- **Flaky agents are expensive to debug** — When your LLM agent diverges, you don't know if it's the code, the model, or the data. Replay the fixture to isolate the exact divergence.
+- **LLM calls are slow and costly in CI** — Record an agent run once, then replay fixtures in your tests (instant, free).
+- **No diff tool for AI workflows** — Existing test frameworks assume deterministic behavior. `agent-replay` detects divergences in tool calls, arguments, outputs, and call sequences—the things that actually matter for agent reliability.
+
+## Install
+
+**Requirements:** Node.js 18+ and npm/yarn/pnpm
+
+```bash
+npm install agent-replay
+```
+
+Or use directly without installing:
+```bash
+npx agent-replay
+```
+
+## Quickstart
+
+### 1. Record your agent
 ```bash
 npm start -- record
 ```
-Captures an agent run and saves it to `fixtures/demo.json`.
+Runs your agent and saves all tool calls + LLM responses to `fixtures/demo.json`.
 
-### Replay and verify
+### 2. Replay and detect divergences
 ```bash
 npm start -- replay fixtures/demo.json
 ```
-Replays the fixture, detects divergences, and runs assertions.
+Re-runs the same agent with the same inputs. If tool behavior differs, you get a detailed report.
 
-### Use mocked tools in CI
+### 3. Use mocked tools in CI
 ```bash
 npm start -- mock
 ```
-Demonstrates how to inject mocked tools that replay recorded responses.
+Inject recorded tool responses into your tests. No actual I/O, LLM calls, or external APIs—tests run in milliseconds.
 
-## Architecture
+## Features
 
-### Core Modules
+- **Record Mode** — Intercepts and records all tool calls, arguments, outputs, and timing during an agent run
+- **Replay Mode** — Re-executes tools against recorded behavior and reports divergences (wrong args, wrong output, missing/extra calls)
+- **Assertion DSL** — Fluent API to write behavior checks: `expect(run).toCallTool('search').before('summarize').times(1)`
+- **Mock Injector** — Replace real tools with recorded responses for fast, deterministic CI/CD testing
 
-- **`src/types.ts`** - Shared TypeScript interfaces
-  - `ToolCall` - captured tool invocation with args, output, timing
-  - `LLMCall` - captured LLM API call with prompt and response
-  - `AgentFixture` - serializable record of entire agent run
-  - `ReplayResult` - replay output with divergences and summary
-  - `Divergence` - detected mismatch (wrong args, wrong output, missing/extra call)
+## Examples
 
-- **`src/recorder.ts`** - Capture tool calls and LLM interactions
-  - `createRecorder()` returns tools to wrap functions and LLM clients
-  - `wrapTool(name, fn)` - intercepts calls, records args/output/timing
-  - `wrapLLM(client)` - wraps LLM client methods
-  - `saveFixture(path)` - serializes to JSON
-  - `getFixture()` - returns current fixture object
+<details>
+<summary><strong>Record an agent run</strong></summary>
 
-- **`src/replayer.ts`** - Replay and detect divergences
-  - `loadFixture(path)` - deserializes JSON fixture
-  - `replay(fixture, toolImpls)` - re-executes tools and compares outputs
-  - Returns `ReplayResult` with divergence list and summary
+```typescript
+import { createRecorder } from 'agent-replay/src/recorder';
 
-- **`src/assertions.ts`** - Fluent assertion DSL
-  - `expect(run)` - creates assertion builder
-  - Chain methods: `.toCallTool(name)`, `.before(other)`, `.withArgs(args)`, `.times(n)`, `.toReturnValue(val)`
-  - Throws `AssertionError` on failure
+const recorder = createRecorder();
 
-- **`src/mock-injector.ts`** - Create tool mocks from fixtures
-  - `createMockInjector(fixture)` - returns mock tool factory
-  - `getMockedTool(name)` - returns function that replays recorded responses
-  - `allMockedTools()` - returns Record of all mocked tools
-  - `reset()` - resets call counters for re-use
+// Wrap your tools
+const search = recorder.wrapTool('search', async (query) => {
+  return await googleSearch(query);
+});
 
-- **`src/index.ts`** - CLI entrypoint with three workflows
-  - `record` - run demo agent and save fixture
-  - `replay <path>` - replay fixture and check assertions
-  - `mock` - demo mock tool usage
+const summarize = recorder.wrapTool('summarize', async (text) => {
+  return await llmSummarize(text);
+});
 
-## Example Fixture
+// Run your agent
+const results = await search('typescript best practices');
+const summary = await summarize(results);
+
+// Save the fixture
+recorder.saveFixture('fixtures/agent-search.json');
+```
+
+</details>
+
+<details>
+<summary><strong>Replay with divergence detection</strong></summary>
+
+```typescript
+import { loadFixture, replay } from 'agent-replay/src/replayer';
+
+const fixture = loadFixture('fixtures/agent-search.json');
+
+const result = await replay(fixture, {
+  search: async (query) => googleSearch(query),
+  summarize: async (text) => llmSummarize(text),
+});
+
+// Check if behavior changed
+if (!result.summary.passed) {
+  console.log('Agent diverged!');
+  result.divergences.forEach((d) => {
+    console.log(`  - ${d.type}: ${d.message}`);
+  });
+} else {
+  console.log('✓ Agent behaves identically');
+}
+```
+
+</details>
+
+<details>
+<summary><strong>Write assertions</strong></summary>
+
+```typescript
+import { expect } from 'agent-replay/src/assertions';
+
+// Assert call order
+expect(result)
+  .toCallTool('search')
+  .before('summarize');
+
+// Assert arguments
+expect(result)
+  .toCallTool('search')
+  .withArgs({ query: 'typescript best practices' });
+
+// Assert call count
+expect(result)
+  .toCallTool('search')
+  .times(2);
+
+// Chain assertions
+expect(result)
+  .toCallTool('search')
+  .before('summarize')
+  .times(1)
+  .toReturnValue({ content: '...' });
+```
+
+</details>
+
+<details>
+<summary><strong>Use mocked tools in tests</strong></summary>
+
+```typescript
+import { createMockInjector } from 'agent-replay/src/mock-injector';
+import { loadFixture } from 'agent-replay/src/replayer';
+
+// Load a saved fixture
+const fixture = loadFixture('fixtures/agent-search.json');
+const injector = createMockInjector(fixture);
+
+// Get mocked tools that replay recorded responses
+const tools = {
+  search: injector.getMockedTool('search'),
+  summarize: injector.getMockedTool('summarize'),
+};
+
+// Run your agent with mocks (instant, no I/O, no API calls)
+const output = await runAgent(tools);
+
+// Assertions still work with mocked results
+expect(output).toBeDefined();
+```
+
+</details>
+
+## Fixture Format
+
+Fixtures are plain JSON—human-readable and version-control friendly:
 
 ```json
 {
   "toolCalls": [
     {
-      "id": "...",
-      "toolName": "readFile",
-      "args": { "arg0": "test.txt" },
-      "output": "Content of test.txt",
-      "timestamp": 1777058017114,
-      "duration": 0.127,
+      "id": "call-1",
+      "toolName": "search",
+      "args": { "query": "typescript best practices" },
+      "output": { "results": [...] },
+      "timestamp": 1704067200000,
+      "duration": 245,
       "error": null
     }
   ],
-  "llmCalls": [],
+  "llmCalls": [
+    {
+      "id": "llm-1",
+      "model": "gpt-4",
+      "prompt": "Summarize: ...",
+      "response": "Here's a summary: ...",
+      "timestamp": 1704067200245,
+      "duration": 1203
+    }
+  ],
   "metadata": {
-    "timestamp": 1777058017115,
+    "timestamp": 1704067200000,
     "version": "1.0.0"
   }
 }
 ```
 
-## Usage Patterns
+## Roadmap
 
-### Record an agent run
-```typescript
-import { createRecorder } from './src/recorder';
+- **LLM call diffing** — Detect when prompt/response changes and flag it
+- **CI Reporter** — HTML/JSON reports for GitHub Actions, GitLab CI, etc.
+- **OpenAI adapter** — Built-in support for OpenAI SDK wrapping
+- **GitHub Action** — Pre-configured workflow for recording and replaying fixtures
+- **Snapshot testing** — Auto-generate baseline fixtures and track changes
+- **Performance regression detection** — Alert when tool calls slow down unexpectedly
 
-const recorder = createRecorder();
-const readFile = recorder.wrapTool('readFile', fs.readFile);
-const writeFile = recorder.wrapTool('writeFile', fs.writeFile);
+## Contributing
 
-// Run your agent code
-await readFile('input.txt');
-await writeFile('output.txt', 'result');
+We love contributions! Here's how to get started:
 
-// Save fixture
-recorder.saveFixture('fixtures/my-run.json');
-```
+1. **Fork** the repo and clone it locally
+2. **Install** dependencies: `npm install`
+3. **Start coding** in `src/`; tests in `tests/`
+4. **Run tests** with `npm test`
+5. **Open a PR** with your changes
 
-### Replay with divergence detection
-```typescript
-import { loadFixture, replay } from './src/replayer';
+See our [issues](https://github.com/your-org/agent-replay/issues) for feature requests and bugs to tackle.
 
-const fixture = loadFixture('fixtures/my-run.json');
-const result = await replay(fixture, {
-  readFile: fs.readFile,
-  writeFile: fs.writeFile,
-});
+## License
 
-if (!result.summary.passed) {
-  console.log('Divergences:', result.divergences);
-}
-```
-
-### Write assertions
-```typescript
-import { expect } from './src/assertions';
-
-expect(result)
-  .toCallTool('readFile')
-  .before('writeFile')
-  .times(1);
-
-expect(result)
-  .toCallTool('writeFile')
-  .withArgs({ arg0: 'output.txt' });
-```
-
-### Use mocked tools in tests
-```typescript
-import { createMockInjector } from './src/mock-injector';
-
-const fixture = loadFixture('fixtures/my-run.json');
-const injector = createMockInjector(fixture);
-
-// Replace real tools with mocks
-const tools = {
-  readFile: injector.getMockedTool('readFile'),
-  writeFile: injector.getMockedTool('writeFile'),
-};
-
-// Run agent with mocked tools (instant, no I/O)
-await runAgent(tools);
-```
-
-## Implementation Notes
-
-- Uses only Node.js standard library (`fs`, `path`, `crypto`, `perf_hooks`)
-- No external dependencies beyond dev tools (`typescript`, `tsx`)
-- Strict TypeScript with `--strict` mode
-- Input validation with clear error messages
-- Deep equality comparison for args and outputs
-- UUIDs for call tracking
-- Async/await for tool execution
+MIT
