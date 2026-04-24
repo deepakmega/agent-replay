@@ -3,11 +3,13 @@
   "version": "0.1.0",
   "description": "Record-and-replay testing for LLM agents",
   "scripts": {
-    "start": "tsx src/index.ts"
+    "start": "tsx src/index.ts",
+    "test": "vitest"
   },
   "devDependencies": {
     "@types/node": "^25.6.0",
     "tsx": "^4.0.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "vitest": "^4.1.5"
   }
 }
