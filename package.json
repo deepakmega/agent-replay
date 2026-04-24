@@ -1,0 +1,12 @@
+{
+  "name": "agent-replay",
+  "version": "0.1.0",
+  "description": "Record-and-replay testing for LLM agents",
+  "scripts": {
+    "start": "tsx src/index.ts"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "tsx": "^4.0.0"
+  }
+}

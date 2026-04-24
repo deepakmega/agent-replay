@@ -1,0 +1,13 @@
+# Node.js artifacts
+node_modules/
+dist/
+*.js.map
+.env
+
+# Python artifacts
+__pycache__/
+*.pyc
+.venv/
+
+# Common artifacts
+*.sqlite
