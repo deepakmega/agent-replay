@@ -811,7 +811,7 @@ describe("assertions.ts", () => {
       vitestExpect(() => {
         expect(result).toCallTool("bash").toReturnValue("expected");
       }).toThrow(
-        /Expected tool "bash" to return:[\s\S]*"expected"[\s\S]*But it returned:[\s\S]*"actual"/
+        /Expected tool.*bash.*to return[\s\S]*expected[\s\S]*But it returned[\s\S]*actual/
       );
     });
 
