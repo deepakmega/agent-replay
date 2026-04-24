@@ -1,0 +1,43 @@
+{
+  "toolCalls": [
+    {
+      "id": "090f2968-82cb-4d23-ac9d-a90dd5ae1f49",
+      "toolName": "readFile",
+      "args": {
+        "arg0": "test.txt"
+      },
+      "output": "Content of test.txt",
+      "timestamp": 1777058101606,
+      "duration": 0.12058799999999792
+    },
+    {
+      "id": "18ca2940-1ca8-4bae-b28d-c13fb1c2758b",
+      "toolName": "writeFile",
+      "args": {
+        "arg0": "output.txt",
+        "arg1": "Content of test.txt"
+      },
+      "output": "Wrote 19 bytes to output.txt",
+      "timestamp": 1777058101607,
+      "duration": 0.11034799999998768
+    },
+    {
+      "id": "f76cc4f8-b1c8-4e56-949b-ae082fb7c04f",
+      "toolName": "analyze",
+      "args": {
+        "arg0": "Content of test.txt"
+      },
+      "output": {
+        "lines": 1,
+        "chars": 19
+      },
+      "timestamp": 1777058101607,
+      "duration": 0.24189499999999953
+    }
+  ],
+  "llmCalls": [],
+  "metadata": {
+    "timestamp": 1777058101607,
+    "version": "1.0.0"
+  }
+}
